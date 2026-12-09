@@ -10,6 +10,7 @@ import streamlit.components.v1 as components
 from pente import WHITE, BLACK, EMPTY, new_game, apply_move, is_legal, board_size, move_name
 from helpers import ALGORITHMS, choose_move, describe
 from helpers import load_positions, find_position, position_state, expected_moves
+from helpers import RESULTS_DIR, load_csv
 
 NAME = {WHITE: "White", BLACK: "Black"}
 
@@ -273,6 +274,36 @@ def compare_tab():
         st.download_button("Export every run (CSV)", csv_text, f"pente_suite_{n}x{n}.csv")
 
 
+def results_tab():
+    if not os.path.exists(os.path.join(RESULTS_DIR, "tactics_summary.csv")):
+        st.info("No results yet. Run  python src/experiments.py  from the project folder (1-2 hours).")
+        return
+    for filename in ["tactics_summary.csv", "pruning_summary.csv", "rollout_summary.csv", "games_summary.csv"]:
+        if os.path.exists(os.path.join(RESULTS_DIR, filename)):
+            st.subheader(filename)
+            st.dataframe(load_csv(filename), hide_index=True, width="stretch")
+            with open(os.path.join(RESULTS_DIR, filename)) as f:
+                st.download_button("Download " + filename, f.read(), filename, key="dl_" + filename)
+    columns = st.columns(2)
+    pictures = sorted(f for f in os.listdir(RESULTS_DIR) if f.endswith(".png"))
+    for k, picture in enumerate(pictures):
+        columns[k % 2].image(os.path.join(RESULTS_DIR, picture), caption=picture, width="stretch")
+
+
+def rules_tab():
+    st.markdown("""
+- White moves first, and its first stone goes on the centre. Players take turns placing one stone.
+- **Capture:** two opponent stones between two of yours in a line (X O O X) are removed: one pair.
+  Moving into such a sandwich yourself is safe, and three stones in a row cannot be captured.
+- **Win:** five in a row, or five captured pairs. A full board is a draw.
+
+**The players.** *Minimax* looks a fixed number of moves ahead and assumes the opponent plays its best
+reply. *Alpha-beta* gives the same move as minimax but skips branches that cannot change the decision.
+*Rollout* plays many random games from each move and prefers the moves that win most often.
+*Random* plays any legal move.
+""")
+
+
 st.set_page_config(page_title="Group 10 Pente", page_icon="⚪", layout="wide")
 st.title("Pente: Minimax, Alpha-Beta and Rollout players")
 st.caption("26CSCI05I Logic and Artificial Intelligence · Group 10 · Project 4")
@@ -280,6 +311,8 @@ st.caption("26CSCI05I Logic and Artificial Intelligence · Group 10 · Project 4
 TABS = [
     ("Play", play_tab),
     ("Compare algorithms", compare_tab),
+    ("Experiment results", results_tab),
+    ("Rules", rules_tab),
 ]
 for tab, (title, draw) in zip(st.tabs([title for title, draw in TABS]), TABS):
     with tab:
