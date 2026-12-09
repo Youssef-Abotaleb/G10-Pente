@@ -1,14 +1,22 @@
 import csv
 import json
 import os
+import random
 import statistics
+import time
+import tracemalloc
 
 from pente import place_stones
+from pente import legal_moves
+from minimax import minimax_decision
+from alphabeta import alphabeta_decision
+from rollout import rollout_decision
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 POSITIONS_FILE = os.path.join(FOLDER, "..", "data", "positions.json")
 RESULTS_DIR = os.path.join(FOLDER, "..", "results")
 BOARD_SIZES = [9, 13, 19]
+ALGORITHMS = ["Minimax", "Alpha-beta", "Rollout", "Random"]
 
 
 def load_positions():
@@ -35,6 +43,40 @@ def position_state(position, n):
 
 def expected_moves(position, n):
     return at_size(position["expected"], n)
+
+
+def run_algorithm(state, algorithm, depth, simulations, seed, c):
+    if algorithm == "Minimax":
+        return minimax_decision(state, depth)
+    if algorithm == "Alpha-beta":
+        return alphabeta_decision(state, depth)
+    if algorithm == "Rollout":
+        return rollout_decision(state, simulations, c, seed)
+    if algorithm == "Random":
+        return random.Random(seed).choice(legal_moves(state)), None, 1, []
+    raise ValueError("unknown algorithm: " + algorithm)
+
+
+def choose_move(state, algorithm, depth=2, simulations=200, seed=0, c=0.7, measure_memory=False):
+    start = time.perf_counter()
+    move, value, nodes, root_values = run_algorithm(state, algorithm, depth, simulations, seed, c)
+    time_ms = (time.perf_counter() - start) * 1000
+    memory_kb = None
+    if measure_memory:
+        tracemalloc.start()
+        run_algorithm(state, algorithm, depth, simulations, seed, c)
+        memory_kb = tracemalloc.get_traced_memory()[1] / 1024
+        tracemalloc.stop()
+    return {"algorithm": algorithm, "move": move, "value": value, "nodes": nodes,
+            "time_ms": time_ms, "memory_kb": memory_kb, "root_values": root_values}
+
+
+def describe(algorithm, depth, simulations):
+    if algorithm in ("Minimax", "Alpha-beta"):
+        return f"{algorithm} d={depth}"
+    if algorithm == "Rollout":
+        return f"Rollout S={simulations}"
+    return algorithm
 
 
 def summary(values):
