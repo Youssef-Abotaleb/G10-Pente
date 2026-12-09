@@ -9,6 +9,7 @@ import streamlit.components.v1 as components
 
 from pente import WHITE, BLACK, EMPTY, new_game, apply_move, is_legal, board_size, move_name
 from helpers import ALGORITHMS, choose_move, describe
+from helpers import load_positions, find_position, position_state, expected_moves
 
 NAME = {WHITE: "White", BLACK: "Black"}
 
@@ -198,12 +199,87 @@ def show_last_decision():
         st.dataframe(rows[:10], hide_index=True, width="stretch")
 
 
+CHOICES = {"Minimax d=1": ("Minimax", 1, 0), "Minimax d=2": ("Minimax", 2, 0),
+           "Minimax d=3": ("Minimax", 3, 0), "Alpha-beta d=1": ("Alpha-beta", 1, 0),
+           "Alpha-beta d=2": ("Alpha-beta", 2, 0), "Alpha-beta d=3": ("Alpha-beta", 3, 0),
+           "Rollout S=100": ("Rollout", 0, 100), "Rollout S=200": ("Rollout", 0, 200),
+           "Rollout S=500": ("Rollout", 0, 500), "Random": ("Random", 0, 0)}
+
+
+def compare_tab():
+    c1, c2, c3 = st.columns(3)
+    name = c1.selectbox("Test position", [p["name"] for p in load_positions()])
+    n = c2.selectbox("Board size ", [9, 13, 19])
+    seed = int(c3.number_input("Seed (Rollout, Random)", 0, 10000, 0))
+    chosen = st.multiselect("Algorithms", list(CHOICES),
+                            default=["Minimax d=2", "Alpha-beta d=2", "Alpha-beta d=3", "Rollout S=200"])
+    position = find_position(name)
+    state = position_state(position, n)
+    good = expected_moves(position, n)
+
+    st.markdown(f"**{position['description']}** {position['reason']}")
+    draw_board(state, "compare_board", marks={m: "#1a9850" for m in good}, locked=True, width=340)
+    st.caption("Green rings: the expected moves.")
+
+    if st.button("Run on this position", type="primary", disabled=not chosen):
+        results = []
+        for label in chosen:
+            algorithm, depth, simulations = CHOICES[label]
+            results.append((label, choose_move(state, algorithm, depth, simulations, seed, measure_memory=True)))
+        st.session_state.compare = (name, n, results)
+    saved = st.session_state.get("compare")
+    if saved and saved[0] == name and saved[1] == n:
+        columns = st.columns(len(saved[2]))
+        for col, (label, r) in zip(columns, saved[2]):
+            with col:
+                ok = r["move"] in good
+                st.markdown(f"**{label}**  \n{'✅' if ok else '❌'} {move_name(r['move'])}  \n"
+                            f"{r['nodes']:,} nodes · {r['time_ms']:.0f} ms · {r['memory_kb']:.0f} KB")
+                draw_board(state, "result_" + label, marks={r["move"]: "#1a9850" if ok else "#d62828"},
+                           locked=True, width=240)
+
+    st.divider()
+    st.subheader("The whole test suite on this board size")
+    seeds = st.slider("Seeds for Rollout and Random", 1, 10, 3)
+    if st.button("Run the whole suite", disabled=not chosen):
+        rows = []
+        with st.spinner("Running..."):
+            for label in chosen:
+                algorithm, depth, simulations = CHOICES[label]
+                for s in range(seeds if algorithm in ("Rollout", "Random") else 1):
+                    for p in load_positions():
+                        r = choose_move(position_state(p, n), algorithm, depth, simulations, s)
+                        rows.append({"algorithm": label, "position": p["name"], "seed": s,
+                                     "move": move_name(r["move"]), "correct": int(r["move"] in expected_moves(p, n)),
+                                     "nodes": r["nodes"], "time_ms": round(r["time_ms"], 2)})
+        st.session_state.suite = (n, rows)
+    if st.session_state.get("suite"):
+        n, rows = st.session_state.suite
+        table = []
+        for label in dict.fromkeys(r["algorithm"] for r in rows):
+            mine = [r for r in rows if r["algorithm"] == label]
+            table.append({"algorithm": label, "runs": len(mine),
+                          "success rate (%)": round(100 * sum(r["correct"] for r in mine) / len(mine), 1),
+                          "mean time (ms)": round(sum(r["time_ms"] for r in mine) / len(mine), 1),
+                          "mean nodes": round(sum(r["nodes"] for r in mine) / len(mine))})
+        st.markdown(f"**{n}x{n}**")
+        st.dataframe(table, hide_index=True, width="stretch")
+        g1, g2 = st.columns(2)
+        g1.caption("Success rate (%)")
+        g2.caption("Mean time per move (ms)")
+        g1.bar_chart({row["algorithm"]: row["success rate (%)"] for row in table}, horizontal=True, height=220)
+        g2.bar_chart({row["algorithm"]: row["mean time (ms)"] for row in table}, horizontal=True, height=220)
+        csv_text = "\n".join([",".join(rows[0])] + [",".join(str(v) for v in r.values()) for r in rows])
+        st.download_button("Export every run (CSV)", csv_text, f"pente_suite_{n}x{n}.csv")
+
+
 st.set_page_config(page_title="Group 10 Pente", page_icon="⚪", layout="wide")
 st.title("Pente: Minimax, Alpha-Beta and Rollout players")
 st.caption("26CSCI05I Logic and Artificial Intelligence · Group 10 · Project 4")
 
 TABS = [
     ("Play", play_tab),
+    ("Compare algorithms", compare_tab),
 ]
 for tab, (title, draw) in zip(st.tabs([title for title, draw in TABS]), TABS):
     with tab:
