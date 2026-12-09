@@ -1,2 +1,8 @@
-# G10-Pente
-Group 10 · 26CSCI05I Logic and AI · Phase 2: a Pente player with minimax, alpha-beta pruning and a rollout player, with a Streamlit GUI.
+# Group 10 · Project 4 · An Intelligent Pente Player
+
+26CSCI05I Logic and Artificial Intelligence, Fall 2026, Phase 2.
+
+A Pente player using depth-limited minimax, alpha-beta pruning with a capture-aware
+heuristic, and a seeded rollout player, with a Streamlit GUI.
+
+Work in progress: the full README comes with the final version.
