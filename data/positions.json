@@ -1,0 +1,68 @@
+{
+  "about": "Group 10 Pente tactical suite. Stones are [row, col] offsets from the centre of the board, so every position can be placed on a 9x9, 13x13 or 19x19 board. A test passes if the algorithm plays one of the expected moves.",
+  "positions": [
+    {
+      "name": "win_by_five",
+      "description": "White has four in a row with both ends free: play either end to make five.",
+      "to_move": "W", "white_caps": 0, "black_caps": 0,
+      "white": [[0, -2], [0, -1], [0, 0], [0, 1], [2, -1]],
+      "black": [[1, -2], [1, 0], [-1, 1], [2, 2], [-2, -2]],
+      "expected": [[0, -3], [0, 2]],
+      "reason": "Five in a row wins at once."
+    },
+    {
+      "name": "win_by_fifth_capture",
+      "description": "Phase 1, Table 8: White has 4 pairs and can sandwich two black stones.",
+      "to_move": "W", "white_caps": 4, "black_caps": 2,
+      "white": [[0, -1], [-2, 0], [2, 1]],
+      "black": [[0, 0], [0, 1], [1, -1], [-1, 2]],
+      "expected": [[0, 2]],
+      "reason": "The fifth captured pair wins."
+    },
+    {
+      "name": "double_capture_win",
+      "description": "One white stone captures two pairs at once (left and right), going from 3 to 5 pairs.",
+      "to_move": "W", "white_caps": 3, "black_caps": 0,
+      "white": [[0, -3], [0, 3], [2, 0]],
+      "black": [[0, -2], [0, -1], [0, 1], [0, 2], [-2, 1]],
+      "expected": [[0, 0]],
+      "reason": "Checks that both pairs are removed and counted (3 + 2 = 5)."
+    },
+    {
+      "name": "block_four",
+      "description": "Black has four in a row; one end is already blocked by White.",
+      "to_move": "W", "white_caps": 0, "black_caps": 0,
+      "white": [[0, -3], [1, 1], [-1, -1], [2, -2]],
+      "black": [[0, -2], [0, -1], [0, 0], [0, 1], [2, 2]],
+      "expected": [[0, 2]],
+      "reason": "Any other move lets Black make five."
+    },
+    {
+      "name": "block_fifth_capture",
+      "description": "Phase 1, Section 4.6: Black has 4 pairs and threatens to sandwich a white pair.",
+      "to_move": "W", "white_caps": 0, "black_caps": 4,
+      "white": [[0, 0], [0, 1], [-2, -1], [2, 1]],
+      "black": [[0, -1], [1, 0], [-1, 2], [2, -2]],
+      "expected": [[0, 2], [-1, -2]],
+      "reason": "Fill the empty end (three white stones cannot be captured), or capture the black stone at (-1,-1) with (0,-1), which removes the sandwich."
+    },
+    {
+      "name": "block_open_three",
+      "description": "Black has an open three. If White ignores it, Black makes an open four and wins.",
+      "to_move": "W", "white_caps": 0, "black_caps": 0,
+      "white": [[2, -2], [-2, 2], [2, 2]],
+      "black": [[0, -1], [0, 0], [0, 1], [-2, -2]],
+      "expected": [[0, -2], [0, 2]],
+      "reason": "Our heuristic counts a four with one free end like an open four, so the search must look 3 moves ahead to see that blocking now matters."
+    },
+    {
+      "name": "make_open_four",
+      "description": "White has an open three and Black has no threat: extend it to an open four.",
+      "to_move": "W", "white_caps": 0, "black_caps": 0,
+      "white": [[0, -1], [0, 0], [0, 1], [2, 2]],
+      "black": [[-2, -2], [2, -2], [-2, 2], [3, 0]],
+      "expected": [[0, -2], [0, 2]],
+      "reason": "An open four cannot be blocked at both ends."
+    }
+  ]
+}
