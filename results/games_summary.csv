@@ -1,0 +1,16 @@
+size,player_a,player_b,games,a_wins,b_wins,draws_or_unfinished,mean_moves
+9,Alpha-beta d=3,Rollout S=200,4,4,0,0,10.5
+9,Alpha-beta d=2,Rollout S=200,4,4,0,0,16.5
+9,Alpha-beta d=3,Alpha-beta d=2,4,4,0,0,9.5
+9,Alpha-beta d=2,Random,4,4,0,0,11.5
+9,Rollout S=200,Random,4,4,0,0,17.0
+13,Alpha-beta d=3,Rollout S=200,4,4,0,0,9.5
+13,Alpha-beta d=2,Rollout S=200,4,4,0,0,13.0
+13,Alpha-beta d=3,Alpha-beta d=2,4,4,0,0,9.5
+13,Alpha-beta d=2,Random,4,4,0,0,12.5
+13,Rollout S=200,Random,4,4,0,0,18.5
+19,Alpha-beta d=3,Rollout S=200,4,4,0,0,10.5
+19,Alpha-beta d=2,Rollout S=200,4,4,0,0,16.5
+19,Alpha-beta d=3,Alpha-beta d=2,4,4,0,0,9.5
+19,Alpha-beta d=2,Random,4,4,0,0,12.5
+19,Rollout S=200,Random,4,4,0,0,17.5
