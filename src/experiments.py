@@ -91,9 +91,89 @@ def experiment_pruning():
     save_csv(rows, "pruning_summary.csv")
 
 
+def rollout_setting(n, simulations, c, experiment, runs):
+    rates, times = [], []
+    for seed in SEEDS:
+        correct = 0
+        for position in load_positions():
+            r = choose_move(position_state(position, n), "Rollout", simulations=simulations, seed=seed, c=c)
+            ok = int(r["move"] in expected_moves(position, n))
+            correct += ok
+            times.append(r["time_ms"])
+            runs.append({"experiment": experiment, "size": n, "simulations": simulations, "c": c, "seed": seed,
+                         "position": position["name"], "correct": ok, "nodes": r["nodes"],
+                         "time_ms": rounded(r["time_ms"])})
+        rates.append(100 * correct / len(load_positions()))
+    s, t = summary(rates), summary(times)
+    print(f"  {experiment}: {n}x{n} S={simulations} c={c} -> mean success {s['mean']:.1f}%")
+    return {"experiment": experiment, "size": n, "simulations": simulations, "c": c,
+            "mean_success_pct": rounded(s["mean"], 1), "median_success_pct": rounded(s["median"], 1),
+            "std_success_pct": rounded(s["std"], 1), "best_success_pct": rounded(s["best"], 1),
+            "worst_success_pct": rounded(s["worst"], 1),
+            "mean_time_ms": rounded(t["mean"]), "std_time_ms": rounded(t["std"])}
+
+
+def experiment_rollout():
+    runs, rows = [], []
+    for n in BOARD_SIZES:
+        for simulations in [50, 100, 200, 500]:
+            rows.append(rollout_setting(n, simulations, 0.7, "budget", runs))
+    for c in [0.3, 0.7, 1.4]:
+        rows.append(rollout_setting(13, 200, c, "tuning_c", runs))
+    save_csv(runs, "rollout_runs.csv")
+    save_csv(rows, "rollout_summary.csv")
+
+
+PLAYERS = {"Alpha-beta d=3": ("Alpha-beta", 3, 0), "Alpha-beta d=2": ("Alpha-beta", 2, 0),
+           "Rollout S=200": ("Rollout", 0, 200), "Random": ("Random", 0, 0)}
+PAIRS = [("Alpha-beta d=3", "Rollout S=200"), ("Alpha-beta d=2", "Rollout S=200"),
+         ("Alpha-beta d=3", "Alpha-beta d=2"), ("Alpha-beta d=2", "Random"), ("Rollout S=200", "Random")]
+MAX_MOVES = 80
+
+
+def play_game(n, white_name, black_name, seed):
+    state = new_game(n)
+    time_ms = {"W": 0.0, "B": 0.0}
+    while state[5] is None and state[4] < MAX_MOVES:
+        player = state[1]
+        algorithm, depth, simulations = PLAYERS[white_name if player == "W" else black_name]
+        r = choose_move(state, algorithm, depth, simulations, seed * 1000 + state[4])
+        time_ms[player] += r["time_ms"]
+        state = apply_move(state, r["move"])
+    return state, time_ms
+
+
+def experiment_games():
+    games = []
+    for n in BOARD_SIZES:
+        for a, b in PAIRS:
+            for g in range(4):
+                white, black = (a, b) if g % 2 == 0 else (b, a)
+                state, time_ms = play_game(n, white, black, seed=g)
+                winner = {"W": white, "B": black, "draw": "draw", None: "unfinished"}[state[5]]
+                games.append({"size": n, "white": white, "black": black, "seed": g, "winner": winner,
+                              "moves": state[4], "white_caps": state[2], "black_caps": state[3],
+                              "white_ms_per_move": rounded(time_ms["W"] / max(1, (state[4] + 1) // 2)),
+                              "black_ms_per_move": rounded(time_ms["B"] / max(1, state[4] // 2))})
+                print(f"  {n}x{n} {white} (W) v {black} (B): {winner} after {state[4]} moves")
+    save_csv(games, "games.csv")
+
+    rows = []
+    for n in BOARD_SIZES:
+        for a, b in PAIRS:
+            mine = [g for g in games if g["size"] == n and {g["white"], g["black"]} == {a, b}]
+            rows.append({"size": n, "player_a": a, "player_b": b, "games": len(mine),
+                         "a_wins": sum(g["winner"] == a for g in mine), "b_wins": sum(g["winner"] == b for g in mine),
+                         "draws_or_unfinished": sum(g["winner"] in ("draw", "unfinished") for g in mine),
+                         "mean_moves": rounded(sum(g["moves"] for g in mine) / len(mine), 1)})
+    save_csv(rows, "games_summary.csv")
+
+
 EXPERIMENTS = {
     "tactics": experiment_tactics,
     "pruning": experiment_pruning,
+    "rollout": experiment_rollout,
+    "games": experiment_games,
 }
 
 if __name__ == "__main__":
