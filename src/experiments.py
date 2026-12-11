@@ -1,10 +1,16 @@
+import os
 import platform
 import sys
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.ticker import ScalarFormatter, NullFormatter
 
 from pente import new_game, apply_move, legal_moves, move_name
 from helpers import (BOARD_SIZES, load_positions, position_state, expected_moves, choose_move,
                      describe, summary, rounded, save_csv, load_csv)
+from helpers import RESULTS_DIR
 
 SEEDS = list(range(10))
 
@@ -169,11 +175,104 @@ def experiment_games():
     save_csv(rows, "games_summary.csv")
 
 
+STYLE = {"Minimax": ("#257de0", "o"), "Alpha-beta": ("#f47230", "s"), "Rollout": ("#00b894", "^")}
+MAIN = ["Minimax d=2", "Alpha-beta d=2", "Alpha-beta d=3", "Rollout S=200"]
+
+
+def save_graph(ax, title, xlabel, ylabel, filename, legend_below=False):
+    ax.set_title(title, fontsize=12, loc="left")
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(ylabel)
+    ax.grid(True, color="#e6e6e6")
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    if legend_below:
+        ax.legend(frameon=False, fontsize=9, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.18))
+    else:
+        ax.legend(frameon=False, fontsize=9)
+    plt.tight_layout()
+    plt.savefig(os.path.join(RESULTS_DIR, filename), dpi=300)
+    plt.close()
+
+
+def line(ax, label, xs, ys):
+    colour, marker = STYLE[label.split(" ")[0]]
+    ax.plot(xs, ys, color=colour, marker=marker, linestyle="--" if "d=3" in label else "-",
+            linewidth=2, markersize=8, label=label)
+
+
+def draw_graphs():
+    sizes = [str(n) for n in BOARD_SIZES]
+    names = [f"{n}x{n}" for n in BOARD_SIZES]
+
+    rows = [r for r in load_csv("pruning_summary.csv") if r["size"] == "13"]
+    fig, ax = plt.subplots(figsize=(6.5, 4.2))
+    for algorithm in ("Minimax", "Alpha-beta"):
+        mine = [r for r in rows if r["algorithm"] == algorithm]
+        line(ax, algorithm + " (measured)", [int(r["depth"]) for r in mine], [float(r["mean_nodes"]) for r in mine])
+    b = float(rows[0]["mean_branching"])
+    ax.plot([1, 2, 3, 4], [b ** d for d in [1, 2, 3, 4]], color="#666", linestyle="--", linewidth=1, label=f"b^d (b = {b:.0f})")
+    ax.plot([1, 2, 3, 4], [b ** (d / 2) for d in [1, 2, 3, 4]], color="#666", linestyle=":", linewidth=1,
+            label="b^(d/2), alpha-beta best case")
+    ax.set_yscale("log")
+    ax.set_xticks([1, 2, 3, 4])
+    save_graph(ax, "Nodes visited per decision (13x13, mean of 7 positions)", "Search depth (plies)",
+               "Nodes (log scale)", "fig_nodes_vs_depth.png")
+
+    rows = load_csv("tactics_summary.csv")
+    for column, title, ylabel, filename in [
+            ("median_time_ms", "Median decision time against board size", "Time per move (ms, log scale)", "fig_time_vs_size.png"),
+            ("mean_memory_kb", "Peak memory per decision (tracemalloc)", "Memory (KB)", "fig_memory_vs_size.png")]:
+        fig, ax = plt.subplots(figsize=(6.5, 4.2))
+        for label in MAIN:
+            mine = [r for r in rows if r["algorithm"] == label]
+            line(ax, label, BOARD_SIZES, [float(r[column]) for r in mine])
+        if column == "median_time_ms":
+            ax.set_yscale("log")
+            ax.yaxis.set_major_formatter(ScalarFormatter())
+            ax.yaxis.set_minor_formatter(NullFormatter())
+        ax.set_xticks(BOARD_SIZES)
+        ax.set_xticklabels(names)
+        save_graph(ax, title, "Board size", ylabel, filename)
+
+    labels = list(dict.fromkeys(r["algorithm"] for r in rows))
+    fig, ax = plt.subplots(figsize=(7.5, 4.8))
+    width = 0.8 / len(labels)
+    for k, label in enumerate(labels):
+        colour = STYLE[label.split(" ")[0]][0]
+        shade = {"d=1": 0.45, "d=2": 0.75}.get(label.split(" ")[-1], 1.0)
+        xs = [i + (k - (len(labels) - 1) / 2) * width for i in range(len(sizes))]
+        ys = [float(r["success_rate_pct"]) for r in rows if r["algorithm"] == label]
+        ax.bar(xs, ys, width=width * 0.9, color=colour, alpha=shade, label=label, edgecolor="white")
+    ax.set_xticks(range(len(sizes)))
+    ax.set_xticklabels(names)
+    ax.set_ylim(0, 105)
+    save_graph(ax, "Tactical positions solved (7 positions; Rollout: 10 seeds)", "Board size",
+               "Success rate (%)", "fig_success_rate.png", legend_below=True)
+
+    rows = [r for r in load_csv("rollout_summary.csv") if r["experiment"] == "budget"]
+    fig, ax = plt.subplots(figsize=(6.5, 4.2))
+    for n, shade, marker in [("9", "#7fdcc9", "o"), ("13", "#00b894", "s"), ("19", "#006b56", "^")]:
+        mine = [r for r in rows if r["size"] == n]
+        ax.errorbar([int(r["simulations"]) for r in mine], [float(r["mean_success_pct"]) for r in mine],
+                    yerr=[float(r["std_success_pct"]) for r in mine], color=shade, marker=marker,
+                    linewidth=2, markersize=8, capsize=4, label=f"{n}x{n}")
+    ax.set_xscale("log")
+    ax.minorticks_off()
+    ax.set_xticks([50, 100, 200, 500])
+    ax.set_xticklabels(["50", "100", "200", "500"])
+    ax.set_ylim(0, 100)
+    save_graph(ax, "Rollout player: success against budget (c = 0.7, 10 seeds)", "Simulations per move",
+               "Success rate (%)", "fig_rollout_budget.png")
+    print("graphs saved in results/")
+
+
 EXPERIMENTS = {
     "tactics": experiment_tactics,
     "pruning": experiment_pruning,
     "rollout": experiment_rollout,
     "games": experiment_games,
+    "graphs": draw_graphs,
 }
 
 if __name__ == "__main__":
